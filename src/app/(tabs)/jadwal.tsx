@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
@@ -43,6 +44,8 @@ registerStrings('jadwal', {
   timeAsr: 'Ashar',
   timeMaghrib: 'Maghrib',
   timeIsha: 'Isya',
+  kiblatCardTitle: 'Arah Kiblat',
+  kiblatCardSub: 'Cek arah kiblat dari lokasi Anda',
 }, {
   title: 'Prayer Times',
   subtitle: 'Today’s prayer times',
@@ -65,6 +68,8 @@ registerStrings('jadwal', {
   timeAsr: 'Ashar',
   timeMaghrib: 'Maghrib',
   timeIsha: 'Isha',
+  kiblatCardTitle: 'Qibla Direction',
+  kiblatCardSub: 'Check the Qibla bearing from your location',
 });
 
 const NEXT_SEQUENCE: { key: ScheduleKey; label: string }[] = [
@@ -544,6 +549,20 @@ export default function JadwalShalatScreen() {
             gregorianText={data.jadwal.tanggal}
             hijriText={zonaHijri(zonaOffsetMs)}
           />
+          <PressableScale
+            onPress={() => router.push('/kiblat')}
+            style={styles.kiblatCard}
+            scaleTo={0.98}
+          >
+            <View style={styles.kiblatIcon}>
+              <Ionicons name="compass" size={20} color={colors.gold} />
+            </View>
+            <View style={styles.kiblatText}>
+              <Text style={styles.kiblatTitle}>{t('jadwal.kiblatCardTitle')}</Text>
+              <Text style={styles.kiblatSubtitle}>{t('jadwal.kiblatCardSub')}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textFaint} />
+          </PressableScale>
           <View style={styles.list}>
             {TIME_ITEMS.map((item, index) => (
               <TimeRow
@@ -748,6 +767,40 @@ const makeStyles = (c: ThemeColors, scheme: 'light' | 'dark') =>
       fontFamily: font.semibold,
       fontSize: 14,
       color: c.gold,
+    },
+    kiblatCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radius.xl,
+      paddingHorizontal: spacing.base,
+      paddingVertical: spacing.md + 2,
+      marginTop: spacing.md,
+    },
+    kiblatIcon: {
+      width: 42,
+      height: 42,
+      borderRadius: 16,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.goldSoft,
+    },
+    kiblatText: {
+      flex: 1,
+      gap: 1,
+    },
+    kiblatTitle: {
+      fontFamily: font.semibold,
+      fontSize: 15,
+      color: c.text,
+    },
+    kiblatSubtitle: {
+      fontFamily: font.regular,
+      fontSize: 12,
+      color: c.textMuted,
     },
     list: {
       gap: spacing.md,
