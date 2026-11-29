@@ -75,6 +75,34 @@ export interface HadithRangeData {
   hadiths: HadithContent[];
 }
 
+export interface HadithGrade {
+  name: string;
+  grade: string;
+}
+
+export interface HadithItem {
+  number: number;
+  arab: string;
+  id: string;
+  grades: HadithGrade[];
+}
+
+export interface HadithBookPage {
+  name: string;
+  available: number;
+  hadiths: HadithItem[];
+}
+
+export type HadithSource = 'fawaz' | 'qalbun';
+
+export interface UnifiedHadithBook {
+  id: string;
+  source: HadithSource;
+  name: string;
+  available: number;
+  graded: boolean;
+}
+
 /* ------------------------------ Prayer times ------------------------------ */
 
 export interface PrayerTimings {

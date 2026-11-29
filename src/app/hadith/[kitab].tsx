@@ -14,8 +14,9 @@ import { PressableScale } from '@/components/ui/pressable-scale';
 import { Screen } from '@/components/ui/screen';
 import { SkeletonList } from '@/components/ui/skeleton';
 import { registerStrings, useLang } from '@/i18n';
-import { getHadithBooks, getHadithByNumber, getHadithByRange } from '@/lib/api';
-import { HadithContent } from '@/lib/types';
+import { getHadithByNumber } from '@/lib/api';
+import { canonicalBookKey, fetchFawazBook, fetchHadithPage, fawazBookKey, getHadithCatalog } from '@/lib/hadith';
+import { HadithGrade, HadithItem } from '@/lib/types';
 import { font, radius, spacing, useTheme, ThemeColors } from '@/theme';
 
 registerStrings('hadithBook', {
@@ -32,8 +33,11 @@ registerStrings('hadithBook', {
   prev: 'Sebelumnya',
   next: 'Berikutnya',
   emptyRange: 'Tidak ada hadits pada rentang ini.',
+  notFound: 'Hadits tidak ditemukan.',
   loadMore: 'Muat 50 berikutnya',
   allLoaded: 'Semua hadits telah dimuat',
+  gradesTitle: 'Penilaian derajat',
+  gradesNone: 'Tidak ada catatan derajat untuk hadits ini.',
 }, {
   loadingSubtitle: 'Loading book data...',
   availableSubtitle: '{count} hadiths available',
@@ -48,18 +52,58 @@ registerStrings('hadithBook', {
   prev: 'Previous',
   next: 'Next',
   emptyRange: 'No hadiths in this range.',
+  notFound: 'Hadith not found.',
   loadMore: 'Load next 50',
   allLoaded: 'All hadiths have been loaded',
+  gradesTitle: 'Grading',
+  gradesNone: 'No grading notes for this hadith.',
 });
 
 const PAGE_SIZE = 50;
 
 interface HadithCardProps {
-  hadith: HadithContent;
+  hadith: HadithItem;
   expanded: boolean;
   onToggle: () => void;
   sourceLabel: string;
   delay?: number;
+}
+
+function GradeChip({ grade }: { grade: HadithGrade }) {
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={styles.gradeChip}>
+      <Text style={styles.gradeChipText} numberOfLines={1}>
+        {grade.grade}
+      </Text>
+    </View>
+  );
+}
+
+function GradeList({ grades }: { grades: HadithGrade[] }) {
+  const { t } = useLang();
+  const { colors } = useTheme();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <View style={styles.gradesWrap}>
+      <Text style={styles.gradesTitle}>{t('hadithBook.gradesTitle')}</Text>
+      {grades.length === 0 ? (
+        <Text style={styles.gradesNone}>{t('hadithBook.gradesNone')}</Text>
+      ) : (
+        grades.map((grade, index) => (
+          <View key={`${grade.name}-${index}`} style={styles.gradeRow}>
+            <Text style={styles.gradeValue} numberOfLines={1}>
+              {grade.grade}
+            </Text>
+            <Text style={styles.gradeName} numberOfLines={1}>
+              {grade.name}
+            </Text>
+          </View>
+        ))
+      )}
+    </View>
+  );
 }
 
 function HadithCard({ hadith, expanded, onToggle, sourceLabel, delay = 0 }: HadithCardProps) {
@@ -93,6 +137,8 @@ function HadithCard({ hadith, expanded, onToggle, sourceLabel, delay = 0 }: Hadi
     }
   };
 
+  const topGrade = hadith.grades.length > 0 ? hadith.grades[0] : null;
+
   return (
     <Animated.View entering={FadeInDown.springify().delay(delay)} style={styles.card}>
       <PressableScale onPress={onToggle} style={styles.cardHeader} haptic={false} scaleTo={0.99}>
@@ -102,6 +148,7 @@ function HadithCard({ hadith, expanded, onToggle, sourceLabel, delay = 0 }: Hadi
         <Text style={styles.preview} numberOfLines={1}>
           {hadith.id}
         </Text>
+        {topGrade && !expanded ? <GradeChip grade={topGrade} /> : null}
         <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textMuted} />
       </PressableScale>
       {expanded ? (
@@ -109,6 +156,7 @@ function HadithCard({ hadith, expanded, onToggle, sourceLabel, delay = 0 }: Hadi
           <ArabicText size={24}>{hadith.arab}</ArabicText>
           <View style={styles.divider} />
           <Text style={styles.translation}>{hadith.id}</Text>
+          <GradeList grades={hadith.grades} />
           <View style={styles.actions}>
             <PressableScale onPress={handleCopy} style={styles.actionBtn}>
               <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={16} color={copied ? colors.primary : colors.textMuted} />
@@ -137,28 +185,101 @@ export default function HadithKitabScreen() {
   const [nomorInput, setNomorInput] = useState('');
   const [nomor, setNomor] = useState<number | null>(null);
 
-  const booksQuery = useQuery({ queryKey: ['hadith-books'], queryFn: getHadithBooks });
-  const knownAvailable = booksQuery.data?.find((book) => book.id === kitab)?.available ?? 0;
+  const fawazKey = fawazBookKey(kitab);
+
+  const catalogQuery = useQuery({
+    queryKey: ['hadith-catalog'],
+    queryFn: getHadithCatalog,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: 1,
+  });
+  const catalogEntry = useMemo(() => {
+    const entries = catalogQuery.data ?? [];
+    return (
+      entries.find((book) => book.id === kitab) ??
+      entries.find((book) => canonicalBookKey(book.id) === canonicalBookKey(kitab)) ??
+      null
+    );
+  }, [catalogQuery.data, kitab]);
+
+  const fawazQuery = useQuery({
+    queryKey: ['hadith-fawaz', kitab],
+    queryFn: () => fetchFawazBook(fawazKey as string),
+    enabled: fawazKey !== null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: 1,
+  });
+  const fawazBook = fawazKey !== null ? fawazQuery.data : undefined;
+  const useFawaz = fawazBook !== undefined;
 
   const start = page * PAGE_SIZE + 1;
   const rawEnd = (page + 1) * PAGE_SIZE;
-  const end = knownAvailable > 0 ? Math.min(rawEnd, knownAvailable) : rawEnd;
+
+  const available = fawazBook?.available ?? catalogEntry?.available ?? 0;
+  const end = available > 0 ? Math.min(rawEnd, available) : rawEnd;
   const range = `${start}-${end}`;
 
   const rangeQuery = useQuery({
     queryKey: ['hadith-range', kitab, range],
-    queryFn: () => getHadithByRange(kitab, range),
+    queryFn: () => fetchHadithPage(kitab, range, false),
+    enabled: !useFawaz && (fawazKey === null || fawazQuery.isError),
+    staleTime: 1000 * 60 * 30,
   });
 
   const singleQuery = useQuery({
     queryKey: ['hadith-single', kitab, nomor],
     queryFn: () => getHadithByNumber(kitab, nomor ?? 0),
-    enabled: nomor !== null,
+    enabled: nomor !== null && fawazBook === undefined,
+    staleTime: 1000 * 60 * 30,
   });
 
-  const available = knownAvailable || rangeQuery.data?.available || 0;
-  const hasNext = available === 0 || rawEnd < available;
-  const singleHadith = singleQuery.data?.contents;
+  const pageHadiths: HadithItem[] = useMemo(
+    () => (fawazBook ? fawazBook.hadiths.slice(start - 1, end) : rangeQuery.data?.hadiths ?? []),
+    [fawazBook, rangeQuery.data, start, end],
+  );
+
+  const listName = fawazBook?.name ?? rangeQuery.data?.name ?? catalogEntry?.name ?? name;
+
+  const hasNext = useFawaz ? rawEnd < available : available === 0 || rawEnd < available;
+
+  const singleItem = useMemo<HadithItem | null>(() => {
+    if (nomor === null) return null;
+    if (fawazBook) return fawazBook.hadiths.find((item) => item.number === nomor) ?? null;
+    if (singleQuery.data) {
+      return { ...singleQuery.data.contents, grades: [] };
+    }
+    return null;
+  }, [fawazBook, nomor, singleQuery.data]);
+
+  const singlePending =
+    nomor !== null &&
+    singleItem === null &&
+    ((fawazKey !== null && fawazQuery.isPending) || singleQuery.isPending);
+  const singleError =
+    nomor !== null && singleItem === null
+      ? (singleQuery.error ?? (fawazKey !== null && fawazQuery.isError ? fawazQuery.error : null))
+      : null;
+
+  const listPending = useFawaz
+    ? false
+    : fawazKey !== null
+      ? fawazQuery.isPending
+      : rangeQuery.data === undefined && rangeQuery.fetchStatus !== 'idle';
+  const listError =
+    rangeQuery.data === undefined && rangeQuery.isError
+      ? rangeQuery.error
+      : fawazKey !== null && fawazQuery.isError && rangeQuery.data === undefined && !rangeQuery.isError
+        ? fawazQuery.error
+        : null;
+
+  const retryList = () => {
+    if (fawazKey !== null) {
+      fawazQuery.refetch();
+    }
+    rangeQuery.refetch();
+  };
 
   const handleSearch = () => {
     const parsed = Number.parseInt(nomorInput, 10);
@@ -179,6 +300,42 @@ export default function HadithKitabScreen() {
   const subtitle = available > 0
     ? t('hadithBook.availableSubtitle', { count: available.toLocaleString(locale) })
     : t('hadithBook.loadingSubtitle');
+
+  const listNode = listPending ? (
+    <SkeletonList count={4} height={92} />
+  ) : listError ? (
+    <ErrorState message={listError.message} onRetry={retryList} />
+  ) : pageHadiths.length > 0 ? (
+    <View style={styles.list}>
+      {pageHadiths.map((hadith, index) => (
+        <HadithCard
+          key={`${kitab}-${hadith.number}`}
+          hadith={hadith}
+          expanded={expanded === hadith.number}
+          onToggle={() => setExpanded(expanded === hadith.number ? null : hadith.number)}
+          sourceLabel={listName}
+          delay={Math.min(index, 8) * 50}
+        />
+      ))}
+    </View>
+  ) : (
+    <Text style={styles.emptyText}>{t('hadithBook.emptyRange')}</Text>
+  );
+
+  const loadMoreNode = available > 0 ? (
+    hasNext ? (
+      <PressableScale
+        onPress={() => setPage((current) => current + 1)}
+        style={styles.loadMore}
+        disabled={listPending}
+      >
+        <Ionicons name="arrow-down" size={16} color={colors.primary} />
+        <Text style={styles.loadMoreText}>{t('hadithBook.loadMore')}</Text>
+      </PressableScale>
+    ) : (
+      <Text style={styles.endText}>{t('hadithBook.allLoaded')}</Text>
+    )
+  ) : null;
 
   return (
     <Screen scroll>
@@ -208,18 +365,20 @@ export default function HadithKitabScreen() {
             <Ionicons name="arrow-back" size={15} color={colors.primary} />
             <Text style={styles.backToListText}>{t('hadithBook.backToList')}</Text>
           </PressableScale>
-          {singleQuery.isPending ? (
+          {singlePending ? (
             <SkeletonList count={1} height={280} />
-          ) : singleQuery.isError ? (
-            <ErrorState message={singleQuery.error?.message} onRetry={() => singleQuery.refetch()} />
-          ) : singleHadith ? (
+          ) : singleError ? (
+            <ErrorState message={singleError.message} onRetry={() => (singleQuery.error ? singleQuery.refetch() : fawazQuery.refetch())} />
+          ) : singleItem ? (
             <HadithCard
-              hadith={singleHadith}
-              expanded={expanded === singleHadith.number}
-              onToggle={() => setExpanded(expanded === singleHadith.number ? null : singleHadith.number)}
-              sourceLabel={singleQuery.data?.name ?? name}
+              hadith={singleItem}
+              expanded={expanded === singleItem.number}
+              onToggle={() => setExpanded(expanded === singleItem.number ? null : singleItem.number)}
+              sourceLabel={fawazBook?.name ?? singleQuery.data?.name ?? name}
             />
-          ) : null}
+          ) : (
+            <Text style={styles.emptyText}>{t('hadithBook.notFound')}</Text>
+          )}
         </View>
       ) : (
         <View style={styles.section}>
@@ -245,37 +404,8 @@ export default function HadithKitabScreen() {
             </PressableScale>
           </View>
 
-          {rangeQuery.isPending ? (
-            <SkeletonList count={4} height={92} />
-          ) : rangeQuery.isError ? (
-            <ErrorState message={rangeQuery.error?.message} onRetry={() => rangeQuery.refetch()} />
-          ) : rangeQuery.data && rangeQuery.data.hadiths.length > 0 ? (
-            <View style={styles.list}>
-              {rangeQuery.data.hadiths.map((hadith, index) => (
-                <HadithCard
-                  key={`${kitab}-${hadith.number}`}
-                  hadith={hadith}
-                  expanded={expanded === hadith.number}
-                  onToggle={() => setExpanded(expanded === hadith.number ? null : hadith.number)}
-                  sourceLabel={rangeQuery.data?.name ?? name}
-                  delay={Math.min(index, 8) * 50}
-                />
-              ))}
-            </View>
-          ) : (
-            <Text style={styles.emptyText}>{t('hadithBook.emptyRange')}</Text>
-          )}
-
-          {rangeQuery.data ? (
-            hasNext ? (
-              <PressableScale onPress={() => setPage((current) => current + 1)} style={styles.loadMore}>
-                <Ionicons name="arrow-down" size={16} color={colors.primary} />
-                <Text style={styles.loadMoreText}>{t('hadithBook.loadMore')}</Text>
-              </PressableScale>
-            ) : (
-              <Text style={styles.endText}>{t('hadithBook.allLoaded')}</Text>
-            )
-          ) : null}
+          {listNode}
+          {!listPending && !listError ? loadMoreNode : null}
         </View>
       )}
     </Screen>
@@ -397,6 +527,20 @@ const makeStyles = (c: ThemeColors) =>
       fontSize: 12,
       color: c.primary,
     },
+    gradeChip: {
+      backgroundColor: c.goldSoft,
+      borderWidth: 1,
+      borderColor: c.gold,
+      borderRadius: radius.full,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.xs + 1,
+      maxWidth: 110,
+    },
+    gradeChipText: {
+      fontFamily: font.bold,
+      fontSize: 11,
+      color: c.gold,
+    },
     preview: {
       flex: 1,
       fontFamily: font.regular,
@@ -417,6 +561,41 @@ const makeStyles = (c: ThemeColors) =>
       fontSize: 14,
       lineHeight: 22,
       color: c.textMuted,
+    },
+    gradesWrap: {
+      gap: spacing.sm,
+      backgroundColor: c.surfaceAlt,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radius.md,
+      padding: spacing.md,
+    },
+    gradesTitle: {
+      fontFamily: font.bold,
+      fontSize: 12,
+      color: c.text,
+    },
+    gradesNone: {
+      fontFamily: font.regular,
+      fontSize: 12,
+      color: c.textMuted,
+    },
+    gradeRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    gradeValue: {
+      fontFamily: font.semibold,
+      fontSize: 12,
+      color: c.gold,
+      flexShrink: 0,
+    },
+    gradeName: {
+      fontFamily: font.regular,
+      fontSize: 12,
+      color: c.textMuted,
+      flex: 1,
     },
     actions: {
       flexDirection: 'row',
