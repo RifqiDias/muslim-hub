@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams } from 'expo-router';
 import {
@@ -14,31 +13,25 @@ import {
 import { useCallback, useMemo, useRef, useState } from 'react';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScrollIndicatorEnd } from '@/components/ensiklopedi-scroll-indicator-end';
-import { ErrorState } from '@/components/ui/error-state';
-import { LoadingView } from '@/components/ui/loading';
 import { PageHeader } from '@/components/ui/page-header';
 import { Screen } from '@/components/ui/screen';
 import { registerStrings, useLang } from '@/i18n';
-import { getKisahNabi } from '@/lib/api';
+import KISAH_NABI from '@/lib/data/kisah-nabi';
 import { font, radius, shadow, spacing, ThemeColors, useTheme } from '@/theme';
 
 registerStrings('kisahDetail', {
   title: 'Kisah Nabi',
-  loading: 'Memuat kisah nabi...',
-  error: 'Gagal memuat kisah nabi.',
   notFoundTitle: 'Tidak ditemukan',
   notFoundMessage: 'Kisah yang Anda cari tidak tersedia atau nomor tidak valid.',
   order: 'Kisah ke-{n} dari 25',
-  age: 'Usia {years} thn',
+  age: 'Usia {years}',
   birthYear: 'Lahir {year}',
 }, {
   title: 'Prophet Stories',
-  loading: 'Loading prophet stories...',
-  error: 'Failed to load prophet stories.',
   notFoundTitle: 'Not found',
   notFoundMessage: 'The story you are looking for is unavailable or the number is invalid.',
   order: 'Story {n} of 25',
-  age: 'Lived {years} yrs',
+  age: 'Age {years}',
   birthYear: 'Born {year}',
 });
 
@@ -54,10 +47,6 @@ export default function KisahNabiDetailScreen() {
   const { index } = useLocalSearchParams<{ index: string }>();
   const { colors, gradients, typography } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['kisah-nabi'],
-    queryFn: getKisahNabi,
-  });
 
   const scrollRef = useRef<ScrollView | null>(null);
   const offset = useRef(0);
@@ -102,18 +91,14 @@ export default function KisahNabiDetailScreen() {
 
   const parsedIndex = Number.parseInt(index ?? '', 10);
   const item =
-    data !== undefined && !Number.isNaN(parsedIndex) && parsedIndex >= 0 && parsedIndex < data.length
-      ? data[parsedIndex]
+    !Number.isNaN(parsedIndex) && parsedIndex >= 0 && parsedIndex < KISAH_NABI.length
+      ? KISAH_NABI[parsedIndex]
       : undefined;
 
   return (
     <Screen contentStyle={styles.screenContent}>
       <PageHeader title={t('kisahDetail.title')} subtitle={item?.name} />
-      {isPending ? (
-        <LoadingView label={t('kisahDetail.loading')} />
-      ) : isError ? (
-        <ErrorState message={t('kisahDetail.error')} onRetry={() => refetch()} />
-      ) : !item ? (
+      {!item ? (
         <View style={styles.notFound}>
           <Ionicons name="book-outline" size={48} color={colors.textMuted} />
           <Text style={[typography.h2, styles.notFoundTitle]}>{t('kisahDetail.notFoundTitle')}</Text>
