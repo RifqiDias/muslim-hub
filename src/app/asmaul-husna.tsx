@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useQuery } from '@tanstack/react-query';
 import { File, Paths } from 'expo-file-system';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Sharing from 'expo-sharing';
@@ -15,14 +14,12 @@ import {
 import Animated, { FadeIn, FadeInDown, FadeOut, SlideInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ArabicText } from '@/components/ui/arabic-text';
-import { ErrorState } from '@/components/ui/error-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { PressableScale } from '@/components/ui/pressable-scale';
 import { Screen } from '@/components/ui/screen';
 import { SearchBar } from '@/components/ui/search-bar';
-import { SkeletonList } from '@/components/ui/skeleton';
 import { registerStrings, useLang } from '@/i18n';
-import { getAsmaulHusna } from '@/lib/api';
+import ASMAUL_HUSNA from '@/lib/data/asmaul-husna';
 import { getJSON, setJSON, StorageKeys } from '@/lib/storage';
 import { AsmaulHusnaItem } from '@/lib/types';
 import { font, radius, shadow, spacing, ThemeColors, ThemeGradients, useTheme } from '@/theme';
@@ -38,7 +35,6 @@ registerStrings('asmaul', {
   saved: 'Disimpan',
   shareDialog: 'Bagikan Asmaul Husna',
   shareFooter: 'Dari aplikasi Muslim Hub',
-  error: 'Gagal memuat Asmaul Husna.',
 }, {
   title: 'Asmaul Husna',
   subtitle: '99 Beautiful Names of Allah',
@@ -50,7 +46,6 @@ registerStrings('asmaul', {
   saved: 'Saved',
   shareDialog: 'Share Asmaul Husna',
   shareFooter: 'From the Muslim Hub app',
-  error: 'Failed to load Asmaul Husna.',
 });
 
 const makeCardGradients = (g: ThemeGradients): readonly (readonly [string, string])[] => [
@@ -70,11 +65,7 @@ export default function AsmaulHusnaScreen() {
   const { colors, gradients, scheme, typography } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const cardGradients = makeCardGradients(gradients);
-
-  const { data, isPending, isError, refetch } = useQuery({
-    queryKey: ['asmaul-husna'],
-    queryFn: getAsmaulHusna,
-  });
+  const data = ASMAUL_HUSNA;
 
   useEffect(() => {
     let mounted = true;
@@ -95,13 +86,13 @@ export default function AsmaulHusnaScreen() {
   }, []);
 
   const filtered = useMemo(() => {
-    if (!data) return [];
     const q = query.trim().toLowerCase();
     if (!q) return data;
     return data.filter(
       (item) =>
         item.latin.toLowerCase().includes(q) ||
         item.translation_id.toLowerCase().includes(q) ||
+        item.translation_en.toLowerCase().includes(q) ||
         item.index.includes(q),
     );
   }, [data, query]);
@@ -173,11 +164,7 @@ export default function AsmaulHusnaScreen() {
         delay={60}
       />
       <View style={styles.listArea}>
-        {isPending ? (
-          <SkeletonList count={6} height={168} />
-        ) : isError ? (
-          <ErrorState message={t('asmaul.error')} onRetry={() => refetch()} />
-        ) : filtered.length === 0 ? (
+        {filtered.length === 0 ? (
           <View style={styles.empty}>
             <Ionicons name="search-outline" size={44} color={colors.textMuted} />
             <Text style={typography.h2}>{t('asmaul.emptyTitle')}</Text>
